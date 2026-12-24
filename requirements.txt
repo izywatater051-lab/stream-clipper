@@ -1,0 +1,6 @@
+yt-dlp[default]>=2025.1.15
+faster-whisper>=1.1.0
+numpy>=1.26.0
+scipy>=1.12.0
+opencv-python-headless>=4.9.0
+tqdm>=4.66.0

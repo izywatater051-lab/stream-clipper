@@ -1,0 +1,50 @@
+{
+  "vod_url": "https://www.youtube.com/live/VnK2QEnDGjw",
+  "title": "irl stream in Singapore 🇸🇬",
+  "channel": "IShowSpeed",
+  "credit": "Credit: @IShowSpeed",
+  "duration_seconds": 13812,
+  "recommended_timestamps_arg": "02:18:57,01:51:45,00:53:10,00:05:01,01:29:10",
+  "highlights": [
+    {
+      "clip": 1,
+      "start": "02:18:57",
+      "start_seconds": 8337,
+      "duration": 35,
+      "url": "https://www.youtube.com/live/VnK2QEnDGjw?t=8337",
+      "transcript_preview": "Oh my gosh. Oh my gosh. No, wait, wait, oh my god. Why is it smoking? Why is it smoking? Jamal, my heart beating, bro."
+    },
+    {
+      "clip": 2,
+      "start": "01:51:45",
+      "start_seconds": 6705,
+      "duration": 35,
+      "url": "https://www.youtube.com/live/VnK2QEnDGjw?t=6705",
+      "transcript_preview": "I love sounds. I love like echo. Yo yo yo Speed, what's up man? How the hell is you doing an echo with no echo?"
+    },
+    {
+      "clip": 3,
+      "start": "00:53:10",
+      "start_seconds": 3190,
+      "duration": 35,
+      "url": "https://www.youtube.com/live/VnK2QEnDGjw?t=3190",
+      "transcript_preview": "Chat, this is dumb, bro. Chat, this is easy, bro. Why she asking me these? No, you're looking at the answers."
+    },
+    {
+      "clip": 4,
+      "start": "00:05:01",
+      "start_seconds": 301,
+      "duration": 35,
+      "url": "https://www.youtube.com/live/VnK2QEnDGjw?t=301",
+      "transcript_preview": "Oh, we got some Ronaldo fans here in Singapore, man! Yo bro, listen bro, I ain't been in Singapore..."
+    },
+    {
+      "clip": 5,
+      "start": "01:29:10",
+      "start_seconds": 5350,
+      "duration": 35,
+      "url": "https://www.youtube.com/live/VnK2QEnDGjw?t=5350",
+      "transcript_preview": "Pull up with the Mecca, man. They call me Mr. Speed... Yeah, I'm in Singapore... Welcome to Singapore, brother! [cheering]"
+    }
+  ]
+}

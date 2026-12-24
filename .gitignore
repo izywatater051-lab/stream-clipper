@@ -1,0 +1,9 @@
+.cache/
+clips/
+__pycache__/
+*.pyc
+*.mp4
+*.mkv
+*.webm
+*.m4a
+.DS_Store

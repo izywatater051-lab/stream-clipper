@@ -1,5 +1,6 @@
 .cache/
 clips/
+auto_clips/
 viral_work/
 __pycache__/
 *.pyc

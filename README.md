@@ -11,6 +11,26 @@ pip install -r /home/antigravity/stream-clipper/requirements.txt
 
 ## Usage
 
+### 24/7 Twitch Viral Auto-Clipper (`auto_clipper_247.py` + `install_247.sh`)
+Continuously poll one or more Twitch channels (with per-channel `:crop` or `:split` layouts), skip already-rendered clips via `state.json`, and auto-render 9:16 viral Shorts 24/7:
+
+```bash
+chmod +x auto_clipper_247.py install_247.sh
+
+# Install dependencies + register a 24/7 systemd service (checks every 30 min)
+./install_247.sh "lacy" 1800 "$HOME/auto_clips"
+
+# Watch multiple streamers (supports per-channel :crop or :split layout!)
+./install_247.sh "lacy,caseoh_:split,ishowspeed" 1800 "$HOME/auto_clips"
+```
+
+Windows (PowerShell):
+```powershell
+winget install Gyan.FFmpeg
+pip install yt-dlp faster-whisper numpy
+python auto_clipper_247.py --channels lacy --interval 1800 --output-dir auto_clips
+```
+
 ### Automated Twitch Fetcher (`twitch_fetcher.py`)
 Browse Twitch, grab a streamer's VOD or top viral clips automatically, and render 9:16 captioned Shorts without hunting for links:
 

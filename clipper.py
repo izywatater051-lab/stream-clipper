@@ -123,29 +123,93 @@ def probe_video(path: str) -> dict:
     return {"duration": duration, "width": width, "height": height, "fps": fps}
 
 
-def fetch_youtube_metadata(url: str, cache_dir: Path) -> dict:
+def detect_platform(url: str) -> str:
+    low = url.lower()
+    if "twitch.tv" in low:
+        return "twitch"
+    if "youtube.com" in low or "youtu.be" in low:
+        return "youtube"
+    return "other"
+
+
+def format_source_timestamp_url(source_url: Optional[str], start_sec: float) -> str:
+    if not source_url:
+        return ""
+    base = source_url.split("?")[0]
+    t = max(0, int(start_sec))
+    platform = detect_platform(source_url)
+    if platform == "twitch":
+        if "/videos/" in base:
+            h = t // 3600
+            m = (t % 3600) // 60
+            s = t % 60
+            return f"{base}?t={h:02d}h{m:02d}m{s:02d}s"
+        return base
+    if platform == "youtube":
+        return f"{base}?t={t}"
+    return base
+
+
+def resolve_input_url(url: str) -> str:
+    """Resolve a Twitch channel URL (e.g. twitch.tv/channel or /videos) to its latest archived VOD."""
+    platform = detect_platform(url)
+    if platform != "twitch":
+        return url
+    clean = url.split("?")[0].rstrip("/")
+    # Already a specific VOD or Clip URL
+    if "/videos/" in clean or "/clip/" in clean or "clips.twitch.tv" in clean.lower():
+        return url
+    # Channel page or /videos listing -> pick the most recent archived VOD
+    m = re.match(r"^https?://(?:www\.|m\.)?twitch\.tv/([^/]+)(?:/videos)?$", clean, re.IGNORECASE)
+    if not m:
+        return url
+    channel = m.group(1)
+    archive_url = f"https://www.twitch.tv/{channel}/videos?filter=archives"
+    print(f"[0/5] Resolving latest Twitch VOD for channel @{channel}...")
+    res = run_cmd(
+        ["yt-dlp", "--flat-playlist", "--playlist-end", "1", "--print", "%(url)s", archive_url],
+        capture=True,
+    )
+    resolved = res.stdout.strip().splitlines()
+    if not resolved or not is_url(resolved[0].strip()):
+        raise RuntimeError(f"Could not find any archived VODs for Twitch channel @{channel}.")
+    vod_url = resolved[0].strip()
+    print(f"      Latest VOD: {vod_url}")
+    return vod_url
+
+
+def fetch_remote_metadata(url: str, cache_dir: Path) -> dict:
     meta_path = cache_dir / "metadata.json"
     if meta_path.exists():
         return json.loads(meta_path.read_text(encoding="utf-8"))
-    print("[1/5] Fetching YouTube VOD metadata...")
-    cmd = ["yt-dlp", *detect_js_runtime_args(), "--skip-download", "--dump-json", url]
+    platform = detect_platform(url).capitalize()
+    print(f"[1/5] Fetching {platform} metadata...")
+    extra = detect_js_runtime_args() if platform == "Youtube" else []
+    cmd = ["yt-dlp", *extra, "--skip-download", "--dump-json", "--no-playlist", url]
     res = run_cmd(cmd, capture=True)
     meta = json.loads(res.stdout)
     meta_path.write_text(json.dumps(meta), encoding="utf-8")
     return meta
 
 
-def download_youtube_analysis_assets(url: str, cache_dir: Path) -> Tuple[Path, Optional[Path]]:
+def download_remote_analysis_assets(url: str, cache_dir: Path) -> Tuple[Path, Optional[Path]]:
     """Download low-bitrate audio and optional English auto-captions for fast highlight scanning."""
+    platform = detect_platform(url)
     audio_candidates = list(cache_dir.glob("analysis_audio.*"))
     audio_path = audio_candidates[0] if audio_candidates else None
 
     if audio_path is None:
-        print("[2/5] Downloading low-bitrate audio track for full-VOD highlight scan...")
+        print(f"[2/5] Downloading audio track ({platform}) for full-VOD highlight scan...")
         out_tmpl = str(cache_dir / "analysis_audio.%(ext)s")
+        if platform == "twitch":
+            fmt = "Audio_Only/worstaudio/worst"
+            extra = ["--concurrent-fragments", "8"]
+        else:
+            fmt = "249/139/250/worstaudio[ext=webm]/worstaudio[ext=m4a]/worstaudio"
+            extra = detect_js_runtime_args()
         cmd = [
-            "yt-dlp", *detect_js_runtime_args(),
-            "-f", "249/139/250/worstaudio[ext=webm]/worstaudio[ext=m4a]/worstaudio",
+            "yt-dlp", *extra,
+            "-f", fmt,
             "-o", out_tmpl,
             "--no-playlist",
             url,
@@ -158,28 +222,30 @@ def download_youtube_analysis_assets(url: str, cache_dir: Path) -> Tuple[Path, O
     else:
         print(f"[2/5] Using cached analysis audio: {audio_path.name}")
 
-    sub_candidates = list(cache_dir.glob("analysis_subs*.json3"))
-    sub_path = sub_candidates[0] if sub_candidates else None
-    if sub_path is None:
-        print("      Fetching English auto-captions (if available)...")
-        sub_tmpl = str(cache_dir / "analysis_subs.%(ext)s")
-        cmd = [
-            "yt-dlp", *detect_js_runtime_args(),
-            "--skip-download",
-            "--write-auto-subs",
-            "--write-subs",
-            "--sub-langs", "en.*,en",
-            "--sub-format", "json3",
-            "-o", sub_tmpl,
-            "--no-playlist",
-            url,
-        ]
-        try:
-            run_cmd(cmd, capture=True, check=False)
-        except Exception:
-            pass
+    sub_path = None
+    if platform == "youtube":
         sub_candidates = list(cache_dir.glob("analysis_subs*.json3"))
         sub_path = sub_candidates[0] if sub_candidates else None
+        if sub_path is None:
+            print("      Fetching English auto-captions (if available)...")
+            sub_tmpl = str(cache_dir / "analysis_subs.%(ext)s")
+            cmd = [
+                "yt-dlp", *detect_js_runtime_args(),
+                "--skip-download",
+                "--write-auto-subs",
+                "--write-subs",
+                "--sub-langs", "en.*,en",
+                "--sub-format", "json3",
+                "-o", sub_tmpl,
+                "--no-playlist",
+                url,
+            ]
+            try:
+                run_cmd(cmd, capture=True, check=False)
+            except Exception:
+                pass
+            sub_candidates = list(cache_dir.glob("analysis_subs*.json3"))
+            sub_path = sub_candidates[0] if sub_candidates else None
     return audio_path, sub_path
 
 
@@ -398,10 +464,7 @@ def detect_highlights(
         if len(words_preview) > 160:
             words_preview = words_preview[:157] + "..."
 
-        yt_link = ""
-        if source_url and ("youtube.com" in source_url or "youtu.be" in source_url):
-            base = source_url.split("?")[0]
-            yt_link = f"{base}?t={int(final_start)}"
+        ts_link = format_source_timestamp_url(source_url, final_start)
 
         highlights.append(
             Highlight(
@@ -412,53 +475,73 @@ def detect_highlights(
                 score=round(float(win_score[raw_start]), 3),
                 peak_time=round(peak_time, 1),
                 preview_text=words_preview,
-                source_url_at_time=yt_link,
+                source_url_at_time=ts_link,
             )
         )
 
     return highlights
 
 
-def download_youtube_clip_segment(url: str, start: float, duration: float, dest_path: Path) -> Path:
-    """Download a short 1080p H.264 + AAC clip section with 2s padding, then trim cleanly."""
-    pad_pre = min(2.0, start)
-    pad_post = 2.5
+def download_remote_clip_segment(
+    url: str,
+    start: float,
+    duration: float,
+    dest_path: Path,
+    total_duration: float = 0.0,
+) -> Path:
+    """Download a 1080p clip section (Twitch VOD/Clip, YouTube VOD, etc.) with padding, then trim cleanly."""
+    platform = detect_platform(url)
+    full_clip_mode = (total_duration > 0.0) and (start <= 0.5) and (duration >= total_duration - 1.5)
+
+    pad_pre = 0.0 if full_clip_mode else min(2.0, start)
+    pad_post = 0.0 if full_clip_mode else 2.5
     dl_start = max(0.0, start - pad_pre)
     dl_end = start + duration + pad_post
 
     raw_base = dest_path.with_suffix("")
     raw_tmpl = str(raw_base) + "_raw.%(ext)s"
-    section_spec = f"*{dl_start:.2f}-{dl_end:.2f}"
+
+    if platform == "twitch":
+        fmt = "best[height<=1080]/bestvideo[height<=1080]+bestaudio/best"
+        extra = ["--concurrent-fragments", "8"]
+    else:
+        fmt = "bestvideo[height<=1080][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best"
+        extra = detect_js_runtime_args()
 
     cmd = [
-        "yt-dlp", *detect_js_runtime_args(),
-        "-f", "bestvideo[height<=1080][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best",
+        "yt-dlp", *extra,
+        "-f", fmt,
         "--merge-output-format", "mp4",
-        "--download-sections", section_spec,
-        "--force-keyframes-at-cuts",
         "-o", raw_tmpl,
         "--no-playlist",
-        url,
     ]
+    if not full_clip_mode:
+        section_spec = f"*{dl_start:.2f}-{dl_end:.2f}"
+        cmd.extend(["--download-sections", section_spec, "--force-keyframes-at-cuts"])
+    cmd.append(url)
     run_cmd(cmd, capture=True)
 
     raw_files = sorted(dest_path.parent.glob(f"{raw_base.name}_raw.*"))
     if not raw_files:
-        raise RuntimeError(f"yt-dlp failed to download section {section_spec}")
+        raise RuntimeError(f"yt-dlp failed to download clip from {url}")
     raw_file = raw_files[0]
 
     # Trim accurately to exact duration, accounting for pad_pre
-    # Check raw duration first in case yt-dlp cut closer to start
     info = probe_video(str(raw_file))
     actual_dur = info["duration"]
-    trim_ss = pad_pre if actual_dur >= duration + pad_pre - 0.5 else max(0.0, actual_dur - duration)
+    if full_clip_mode:
+        trim_ss = 0.0
+        trim_dur = min(duration, actual_dur)
+    else:
+        trim_ss = pad_pre if actual_dur >= duration + pad_pre - 0.5 else max(0.0, actual_dur - duration)
+        trim_dur = min(duration, max(1.0, actual_dur - trim_ss))
 
     run_cmd(
         [
             "ffmpeg", "-y", "-v", "error",
             "-ss", f"{trim_ss:.3f}",
             "-i", str(raw_file),
-            "-t", f"{duration:.3f}",
+            "-t", f"{trim_dur:.3f}",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "192k",
             str(dest_path),
@@ -904,7 +987,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Automated 9:16 vertical highlight clipper for livestreams and VODs."
     )
-    parser.add_argument("--input", required=True, help="Local video file (e.g. vod.mp4) or YouTube URL.")
+    parser.add_argument(
+        "--input",
+        required=True,
+        help="Local video file (e.g. vod.mp4), Twitch VOD/Clip/Channel URL, or YouTube URL.",
+    )
     parser.add_argument("--output-dir", "-o", default="clips", help="Directory to save rendered clips (default: clips).")
     parser.add_argument("--clips", type=int, default=5, help="Number of highlight clips to generate (default: 5).")
     parser.add_argument("--duration", type=int, default=35, help="Clip length in seconds (default: 35).")
@@ -921,7 +1008,7 @@ def main() -> int:
         help="Facecam corner when using --layout split (default: top-left).",
     )
     parser.add_argument("--no-smart-crop", action="store_true", help="Disable face-tracking pan for crop/full layout.")
-    parser.add_argument("--credit", default=None, help='Credit watermark text, e.g. "Credit: @IShowSpeed".')
+    parser.add_argument("--credit", default=None, help='Credit watermark text, e.g. "Credit: @StreamerName".')
     parser.add_argument("--no-credit", action="store_true", help="Disable automatic credit watermark.")
     parser.add_argument("--captions", action="store_true", help="Generate & burn animated Shorts captions via Whisper.")
     parser.add_argument("--whisper-model", default="base.en", help="faster-whisper model (default: base.en).")
@@ -934,24 +1021,25 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     url_mode = is_url(args.input)
-    source_url = args.input if url_mode else None
+    resolved_input = resolve_input_url(args.input) if url_mode else args.input
+    source_url = resolved_input if url_mode else None
     credit = None if args.no_credit else args.credit
 
     cache_root = Path(__file__).resolve().parent / ".cache"
     cache_root.mkdir(parents=True, exist_ok=True)
 
     if url_mode:
-        vid_hash = hashlib.sha1(args.input.encode()).hexdigest()[:12]
+        vid_hash = hashlib.sha1(resolved_input.encode()).hexdigest()[:12]
         cache_dir = cache_root / vid_hash
         cache_dir.mkdir(parents=True, exist_ok=True)
-        meta = fetch_youtube_metadata(args.input, cache_dir)
+        meta = fetch_remote_metadata(resolved_input, cache_dir)
         total_duration = float(meta.get("duration") or 0.0)
         title = meta.get("title", "stream")
-        uploader_id = meta.get("uploader_id") or meta.get("uploader") or ""
+        uploader_id = meta.get("uploader_id") or meta.get("channel") or meta.get("uploader") or ""
         if credit is None and not args.no_credit and uploader_id:
             handle = uploader_id if uploader_id.startswith("@") else f"@{uploader_id}"
             credit = f"Credit: {handle}"
-        print(f"      VOD: {title} ({fmt_hms(total_duration)}) | Credit: {credit or 'none'}")
+        print(f"      Source: {title} ({fmt_hms(total_duration)}) | Credit: {credit or 'none'}")
     else:
         src_path = Path(args.input).resolve()
         if not src_path.exists():
@@ -961,27 +1049,41 @@ def main() -> int:
         total_duration = info["duration"]
         print(f"[1/5] Local input: {src_path.name} ({info['width']}x{info['height']}, {fmt_hms(total_duration)})")
 
-    # Determine highlights (manual timestamps or automatic full-VOD detection)
+    # Determine highlights (manual timestamps, short clip passthrough, or automatic full-VOD detection)
     if args.timestamps:
         starts = [parse_timestamp(t) for t in args.timestamps.split(",") if t.strip()]
         highlights = []
         for idx, st in enumerate(starts[: args.clips], start=1):
-            st = max(0.0, min(total_duration - args.duration, st))
-            yt_link = f"{source_url.split('?')[0]}?t={int(st)}" if source_url else ""
+            clip_len = min(float(args.duration), total_duration) if total_duration > 0 else float(args.duration)
+            st = max(0.0, min(max(0.0, total_duration - clip_len), st)) if total_duration > 0 else max(0.0, st)
             highlights.append(
                 Highlight(
                     index=idx,
                     start=round(st, 2),
-                    end=round(st + args.duration, 2),
-                    duration=float(args.duration),
+                    end=round(st + clip_len, 2),
+                    duration=clip_len,
                     score=1.0,
-                    peak_time=round(st + args.duration / 2.0, 1),
-                    source_url_at_time=yt_link,
+                    peak_time=round(st + clip_len / 2.0, 1),
+                    source_url_at_time=format_source_timestamp_url(source_url, st),
                 )
             )
+    elif total_duration > 0 and total_duration <= args.duration + 3.0:
+        # Already a short clip (e.g. a Twitch Clip) — render directly without full-VOD scanning
+        print(f"[2/5] Input is already a short clip ({total_duration:.1f}s) — converting directly to 9:16...")
+        highlights = [
+            Highlight(
+                index=1,
+                start=0.0,
+                end=round(total_duration, 2),
+                duration=round(total_duration, 2),
+                score=1.0,
+                peak_time=round(total_duration / 2.0, 1),
+                source_url_at_time=format_source_timestamp_url(source_url, 0.0),
+            )
+        ]
     else:
         if url_mode:
-            audio_path, sub_path = download_youtube_analysis_assets(args.input, cache_dir)
+            audio_path, sub_path = download_remote_analysis_assets(resolved_input, cache_dir)
         else:
             audio_path, sub_path = Path(args.input).resolve(), None
 
@@ -1024,7 +1126,9 @@ def main() -> int:
             print(f"\n  -> Processing Clip {h.index}/{len(highlights)} [{fmt_hms(h.start)} - {fmt_hms(h.end)}]...")
             if url_mode:
                 print("     Downloading 1080p segment via yt-dlp...")
-                download_youtube_clip_segment(args.input, h.start, h.duration, raw_clip)
+                download_remote_clip_segment(
+                    resolved_input, h.start, h.duration, raw_clip, total_duration=total_duration
+                )
             else:
                 extract_local_clip_segment(Path(args.input).resolve(), h.start, h.duration, raw_clip)
 

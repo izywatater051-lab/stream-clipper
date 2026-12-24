@@ -1,6 +1,6 @@
 # stream-clipper
 
-Automated 9:16 vertical Shorts/Reels highlight clipper for livestreams and VODs (local `.mp4` files or YouTube URLs).
+Automated 9:16 vertical Shorts/Reels highlight clipper for livestreams and VODs — supports **Twitch VODs**, **Twitch Clips**, **Twitch Channels** (auto-picks latest VOD), **YouTube Live/VODs**, and local `.mp4` files.
 
 ## Setup
 
@@ -11,7 +11,19 @@ pip install -r /home/antigravity/stream-clipper/requirements.txt
 
 ## Usage
 
-### Gaming stream (split-screen with facecam)
+### Twitch VOD or Channel (gaming split-screen with facecam)
+```bash
+python3 /home/antigravity/stream-clipper/clipper.py \
+  --input "https://www.twitch.tv/videos/2966444449" \
+  --clips 5 \
+  --duration 35 \
+  --layout split \
+  --facecam top-left \
+  --captions
+```
+*(You can also pass a Twitch channel URL like `https://www.twitch.tv/caseoh_` to automatically clip their latest VOD, or any `https://clips.twitch.tv/...` clip URL to convert it directly to 9:16 with captions. `--credit` is auto-filled from the streamer's handle unless overridden.)*
+
+### Local VOD file
 ```bash
 python3 /home/antigravity/stream-clipper/clipper.py \
   --input vod.mp4 \
@@ -23,7 +35,7 @@ python3 /home/antigravity/stream-clipper/clipper.py \
   --captions
 ```
 
-### IRL stream from YouTube URL (full-frame smart 9:16 crop)
+### YouTube IRL stream (full-frame smart 9:16 crop)
 ```bash
 python3 /home/antigravity/stream-clipper/clipper.py \
   --input "https://www.youtube.com/live/VnK2QEnDGjw" \
@@ -35,6 +47,6 @@ python3 /home/antigravity/stream-clipper/clipper.py \
 ```
 
 ## Layouts
-- `crop` / `full`: Full-frame 9:16 vertical crop with smooth OpenCV face-tracking pan (best for IRL streams).
+- `crop` / `full`: Full-frame 9:16 vertical crop with smooth subject tracking pan (best for IRL streams).
 - `split`: Top 40% cropped from `--facecam` corner (`top-left`, `top-right`, `bottom-left`, `bottom-right`), bottom 60% main gameplay.
 - `blur`: Full 16:9 frame centered over a blurred 9:16 background.

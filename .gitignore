@@ -1,5 +1,6 @@
 .cache/
 clips/
+viral_work/
 __pycache__/
 *.pyc
 *.mp4

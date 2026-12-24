@@ -502,7 +502,7 @@ def download_remote_clip_segment(
     raw_tmpl = str(raw_base) + "_raw.%(ext)s"
 
     if platform == "twitch":
-        fmt = "best[height<=1080]/bestvideo[height<=1080]+bestaudio/best"
+        fmt = "1080/720/best[height<=1080]/bestvideo[height<=1080]+bestaudio/best"
         extra = ["--concurrent-fragments", "8"]
     else:
         fmt = "bestvideo[height<=1080][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best"

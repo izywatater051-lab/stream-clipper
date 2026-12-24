@@ -11,7 +11,49 @@ pip install -r /home/antigravity/stream-clipper/requirements.txt
 
 ## Usage
 
-### Twitch VOD or Channel (gaming split-screen with facecam)
+### Automated Twitch Fetcher (`twitch_fetcher.py`)
+Browse Twitch, grab a streamer's VOD or top viral clips automatically, and render 9:16 captioned Shorts without hunting for links:
+
+```bash
+# List a streamer's recent archived VODs
+python3 /home/antigravity/stream-clipper/twitch_fetcher.py list-vods caseoh_
+
+# List top viral clips from the last 7 days
+python3 /home/antigravity/stream-clipper/twitch_fetcher.py list-clips caseoh_ --range 7d
+
+# Discover top recent VODs or viral clips across multiple Twitch streamers
+python3 /home/antigravity/stream-clipper/twitch_fetcher.py discover --mode clips --range 7d
+
+# Auto-fetch latest VOD from Twitch and render 5 vertical captioned highlights
+python3 /home/antigravity/stream-clipper/twitch_fetcher.py auto-clip caseoh_ \
+  --source vod --clips 5 --duration 35 --layout split --facecam top-left --captions
+
+# Auto-fetch top 5 viral Twitch clips (fastest!) and convert to 9:16 captioned Shorts
+python3 /home/antigravity/stream-clipper/twitch_fetcher.py auto-clip caseoh_ \
+  --source clips --range 7d --clips 5 --layout split --facecam top-left --captions
+
+# Download a Twitch VOD (or a specific time range) to local vod.mp4
+python3 /home/antigravity/stream-clipper/twitch_fetcher.py download-vod caseoh_ --output vod.mp4
+```
+
+### Viral Shorts Styler (`viral_clipper.py`)
+Style any Twitch clip or local video into a high-retention 9:16 Short (1.2s flash-forward cold open, top hook banner, animated yellow/red word-pop captions with profanity masking, thin retention progress bar, and `-14 LUFS` mastering):
+
+```bash
+# Render the built-in famous IShowSpeed viral Shorts pack directly from Twitch
+python3 /home/antigravity/stream-clipper/viral_clipper.py --preset ishowspeed-famous --output clips
+
+# Style any custom Twitch clip URL or local mp4 with your own hook banner
+python3 /home/antigravity/stream-clipper/viral_clipper.py \
+  --input "https://www.twitch.tv/ishowspeed/clip/FlaccidRealChoughPRChase-sxx8aLkNwPOo1Jyv" \
+  --hook-top "SPEED THOUGHT IT WAS OVER" \
+  --hook-sub "TURKISH COFFEE PRANK" \
+  --hook-at 2.55 \
+  --credit "Credit: @IShowSpeed" \
+  --output clips/custom_viral.mp4
+```
+
+### Twitch VOD or Channel directly via `clipper.py`
 ```bash
 python3 /home/antigravity/stream-clipper/clipper.py \
   --input "https://www.twitch.tv/videos/2966444449" \

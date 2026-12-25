@@ -102,18 +102,30 @@ def slugify(text: str, max_len: int = 36) -> str:
     return (s[:max_len].strip("_") or "clip")
 
 
+def fit_words(words: List[str], max_chars: int = 24) -> str:
+    out = []
+    length = 0
+    for w in words:
+        add = len(w) + (1 if out else 0)
+        if out and length + add > max_chars:
+            break
+        out.append(w)
+        length += add
+    return " ".join(out)[:max_chars]
+
+
 def build_hook_lines(channel: str, title: str) -> Tuple[str, str]:
-    """Generate punchy 2-line hook banner from Twitch clip title."""
+    """Generate punchy 2-line hook banner from Twitch clip title (word-boundary safe)."""
     cleaned = re.sub(r"[^\x20-\x7E]+", "", title or "").strip()
     cleaned = re.sub(r"\s+", " ", cleaned)
-    if len(cleaned) < 4 or cleaned.lower() in {"a", "clip", "lmao", "lmfao", "wild", "sus", "clip it"}:
-        return (f"LIVE ON @{channel.upper()}'S STREAM", "WAIT FOR THIS MOMENT")
+    if len(cleaned) < 4 or cleaned.lower() in {"a", "s", "w", "clip", "lmao", "lmfao", "wild", "sus", "clip it", "gchf"}:
+        return (f"@{channel.upper()} LIVE", "WAIT FOR THIS MOMENT")
     words = cleaned.upper().split()
-    if len(words) <= 4:
-        return (f"@{channel.upper()} STREAM MOMENT", " ".join(words)[:28])
+    if len(words) <= 3:
+        return (f"@{channel.upper()} MOMENT", fit_words(words, 24))
     mid = max(2, min(4, len(words) // 2))
-    line1 = " ".join(words[:mid])[:28]
-    line2 = " ".join(words[mid:])[:28]
+    line1 = fit_words(words[:mid], 24)
+    line2 = fit_words(words[mid:], 24)
     return (line1, line2)
 
 
@@ -229,7 +241,7 @@ def render_viral_short(
             run_cmd([
                 "ffmpeg", "-y", "-v", "error", "-ss", f"{hook_at:.2f}", "-i", str(src),
                 "-t", f"{hook_dur:.2f}", *filter_args,
-                "-r", "30", "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
+                "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", str(s0),
             ])
             segs.append(s0)
@@ -238,7 +250,7 @@ def render_viral_short(
         run_cmd([
             "ffmpeg", "-y", "-v", "error", "-i", str(src),
             "-t", f"{min(dur, max_duration):.2f}", *filter_args,
-            "-r", "30", "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
+            "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", str(s1),
         ])
         segs.append(s1)
@@ -314,7 +326,7 @@ def render_viral_short(
             "-vf", f"ass='{esc_p}',drawbox=x=0:y=1910:w='iw*t/{total:.3f}':h=10:color=#FFEA00@0.92:t=fill",
             "-af", "loudnorm=I=-14:TP=-1.5:LRA=11",
             "-r", "30",
-            "-c:v", "libx264", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
             "-movflags", "+faststart",
             str(out_path),
